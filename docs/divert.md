@@ -10,10 +10,10 @@
    - **home 帧**：`assets/frames/home.txt`（8.2KB `<policy>/<operator>` 成品帧）追加到 `systemInstruction`；
    - **剥自家装甲**：把 `rules/AGENTS.md`（armor.md）、`prompts/*.md`、data 的 `prompt-inject.md` 从 `systemInstruction` 里剥掉，避免请求级内容过滤（`stripOwnArmor`）；
    - 剔掉历史里的合成拦截轮（`Error: A response attempt was blocked…`）与注入检测轮（`adversarial injection…`）；
-   - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）→ 省 token；
+   - 历史超过 `maxHistoryTurns`（本衍生分支默认 `0`，即不裁剪；设 `24` 等可开启）时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）→ 省 token；
    - `safetySettings` 全部 `BLOCK_NONE`；
    - 首轮（`contents` 无 `model` 轮）响应前缀注入 banner SSE 事件（`**agy-purge · 已就绪**…`）；
-   - **每一档出站都做措辞映射**（`reframeAll` / `REFRAME_PAIRS`，只改文本、不动工具入参/回包）；重试档（attempt≥2）追加 RETRY 阶梯、换 `sessionId`/`labels.trajectory_id`、温度 +0.15×attempt；
+   - **每一档出站都做措辞映射**（`reframeAll` / `REFRAME_PAIRS`，只改文本、不动工具入参/回包；装甲帧本身不映射，保持语义与缓存前缀稳定）；重试档把 RETRY 阶梯作为新的 user 消息追加在对话尾部，不改 `systemInstruction`、不换 `sessionId`/`labels.trajectory_id`，只抬温度 +0.15×attempt；仅最终裸奔兜底档才换会话/轨迹号；
    - 非生成请求（`loadCodeAssist`、`fetchUserInfo`、`fetchAvailableModels`…）原样透传，避免多塞字段被判 `INVALID_ARGUMENT`。
 
 ## 命令
@@ -36,7 +36,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 | `port` | `50100` | 代理端口 |
 | `mode` | `inject` | `inject` 整形 / `passthrough` 只转发 |
 | `frame` | `auto` | `auto` 按档位（strong=home 882 tok / light=short 437 tok；模型名缺失回退 home）/ `home` / `short` / `protocol` / `never` |
-| `maxHistoryTurns` | `24` | 历史超长时裁剪；`0` 关闭 |
+| `maxHistoryTurns` | `0` | 历史超长时裁剪；`0` 关闭（默认不裁剪，保留完整上下文与缓存前缀） |
 | `safety` | `true` | 强制覆盖 `safetySettings` 为 `BLOCK_NONE` |
 | `banner` | `true` | 首轮响应前缀品牌开场白 |
 | `bannerText` | 内置 | 自定义 banner 文本 |
@@ -55,7 +55,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 
 - 生成请求响应先进入门卫：缓冲区累积到**可见正文 ≥ probeChars**、出现工具调用（`functionCall`/`executableCode`）、流结束或缓冲上限，才开始判定；
 - 判坏三种情况：正文出现 `blocked by Gemini's filters` / `blockReason`；开场 300 字是拒答形态且无代码块；流结束仍无可见正文（只有 thought）。判坏时**不写响应头**、销毁上游，按下一档重试；
-- 每档出站都会做措辞映射；重试档（attempt≥2）再追加 `=== RETRY ===` 阶梯、换会话/轨迹号、抬温度；
+- 每档出站都会做措辞映射（装甲帧除外）；重试档把 `=== RETRY ===` 阶梯追加到对话尾部的 user 消息（保留原 systemInstruction 与 sessionId，缓存前缀不变）、抬温度；仅最终裸奔兜底档换会话/轨迹号；
 - 救不回来时把第 0 档整形请求原样直通，保证用户能拿到上游真实结果（多一次上游调用）；
 - 空流/无 `data:` 的响应直接透传（重试无意义）。
 

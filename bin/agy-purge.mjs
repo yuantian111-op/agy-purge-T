@@ -14,6 +14,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -452,6 +453,60 @@ function antigravityRunning() {
   return /Antigravity\.exe/i.test(String(r.stdout || ''));
 }
 
+/* ---- 系统代理自动跟随：divert 是本机 Node 代理，默认直连上游；在只开系统代理的
+   加速器环境里会连不上 Google。每 15s 读一次 IE 代理设置并热更新全局代理。 ---- */
+function readWinSystemProxy() {
+  try {
+    if (process.platform !== 'win32') return '';
+    const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
+    const q = (name) => spawnSync('reg', ['query', key, '/v', name], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+    if (!/ProxyEnable\s+REG_DWORD\s+0x1\b/i.test(String(q('ProxyEnable').stdout || ''))) return '';
+    const m = /ProxyServer\s+REG_SZ\s+([^\r\n]+)/i.exec(String(q('ProxyServer').stdout || ''));
+    if (!m) return '';
+    let server = m[1].trim();
+    if (server.includes('=')) {
+      const parts = {};
+      for (const p of server.split(';')) {
+        const i = p.indexOf('=');
+        if (i > 0) parts[p.slice(0, i).trim().toLowerCase()] = p.slice(i + 1).trim();
+      }
+      server = parts.https || parts.http || '';
+    }
+    if (!server) return '';
+    return /^[a-z]+:\/\//i.test(server) ? server : `http://${server}`;
+  } catch {
+    return '';
+  }
+}
+
+function startSystemProxySync(log = () => {}) {
+  if (process.platform !== 'win32' || typeof http.setGlobalProxyFromEnv !== 'function') return null;
+  let last = null;
+  const sync = () => {
+    const proxy = readWinSystemProxy();
+    if (proxy === last) return;
+    last = proxy;
+    if (proxy) {
+      process.env.HTTP_PROXY = proxy;
+      process.env.HTTPS_PROXY = proxy;
+      process.env.NO_PROXY = 'localhost,127.0.0.1,::1';
+    } else {
+      delete process.env.HTTP_PROXY;
+      delete process.env.HTTPS_PROXY;
+    }
+    try {
+      http.setGlobalProxyFromEnv();
+    } catch {
+      /* 忽略 */
+    }
+    log(proxy ? `SYSTEM-PROXY ${proxy}` : 'SYSTEM-PROXY none (direct)');
+  };
+  sync();
+  const timer = setInterval(sync, 15000);
+  if (typeof timer.unref === 'function') timer.unref();
+  return timer;
+}
+
 function divertStartupFile() {
   const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   return path.join(appdata, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'agy-purge-divert.vbs');
@@ -538,6 +593,7 @@ async function cmdDivert(args) {
         /* ignore */
       }
     };
+    startSystemProxySync(log);
     const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir), logDir });
     // 自动重锚：启动时 + 每 5 分钟检查宿主版本/补丁状态；宿主小版本升级后自动按内容锚点重打
     try {

@@ -59,7 +59,7 @@ function render(section) {
     '---',
     '',
     '升级：`agy-purge apply` → 完全退出 Antigravity → 新开会话。回滚：`agy-purge revert`。',
-    '完整历史：[CHANGELOG.md](https://github.com/machine-gun-tt/agy-purge-T/blob/master/CHANGELOG.md)',
+    '完整历史：[CHANGELOG.md](https://github.com/yuantian111-op/agy-purge-T/blob/optimized/CHANGELOG.md)',
     '',
   ].join('\n');
 }

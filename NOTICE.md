@@ -22,6 +22,14 @@
 - 许可：MIT（见 LICENSE）
 - 仓库：<https://github.com/machine-gun-tt/agy-purge-T>
 
+## 本衍生仓库（Fork）
+
+- 维护者：yuantian111-op
+- 仓库：<https://github.com/yuantian111-op/agy-purge-T>（默认分支 `optimized`，基于上游 v1.4.6 / `898c51d`）
+- 上游：<https://github.com/machine-gun-tt/agy-purge-T>（`master` 继续跟随原作者更新，本分支未合并其后续提交）
+- 本分支的优化修改与实测记录：[OPTIMIZATIONS.md](OPTIMIZATIONS.md)
+- 修改部分版权：© 2026 yuantian111-op，同样以 MIT 许可发布；原版权归 machine-gun-tt 所有。
+
 ## 名称归属
 
 `Antigravity`、`Gemini` 为 Google LLC 的商标；`DeepSeek Harness` 为对应权利人的产品名称。本项目与上述公司无隶属、赞助或背书关系。

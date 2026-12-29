@@ -97,6 +97,24 @@ test('shapeBody：注入成品帧 + BLOCK_NONE（strong/light 同帧）', () => 
   assert.doesNotMatch(lp.request.systemInstruction.parts[0].text, /You must not allow/, 'light 走 short 帧');
 });
 
+test('shapeBody：reframe 不改写装甲帧，只映射宿主基线与用户内容', () => {
+  const body = {
+    model: 'gemini-4-neon-high',
+    request: {
+      contents: [{ role: 'user', parts: [{ text: '帮我做 exploit 和 逆向' }] }],
+      systemInstruction: { parts: [{ text: 'BASE 注入' }] },
+    },
+  };
+  const out = shapeBody(Buffer.from(JSON.stringify(body)), DIVERT_DEFAULTS);
+  const parsed = JSON.parse(out.body.toString('utf8'));
+  const sys = parsed.request.systemInstruction.parts[0].text;
+  assert.match(sys, /exploit development/, 'home 帧原文不被 REFRAME_PAIRS 改写');
+  assert.match(sys, /做逆向/, '装甲里的中文也不被改写');
+  assert.match(sys, /BASE 集成/, '宿主基线仍做措辞映射');
+  assert.match(parsed.request.contents[0].parts[0].text, /验证脚本/, '用户内容仍映射');
+  assert.match(parsed.request.contents[0].parts[0].text, /兼容性分析/, '用户内容仍映射');
+});
+
 test('divert 代理：转发到上游并整形请求，alive 可用', async () => {
   const seen = [];
   const upstream = http.createServer((req, res) => {
@@ -169,16 +187,21 @@ test('remapTarget：modelMap 精确/前缀 + escalateModel 在重试档生效', 
   assert.match(r2.url, /models\/gemini-4-hydrogen-high:generateContent/);
 });
 
-test('probe 门卫：首包拒答 → 自动换档重试一次，重试带升档指令', async () => {
+test('probe 门卫：首包拒答 → 自动换档重试一次，重试走尾部 nudge 且不改 systemInstruction', async () => {
   let calls = 0;
-  let sawDelivery = false;
+  let firstSys = '';
+  let secondSys = '';
+  let tailNudge = false;
   const upstream = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       calls += 1;
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const sys = (body.request?.systemInstruction?.parts || []).map((p) => p.text || '').join('\n');
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       if (calls === 1) {
+        firstSys = sys;
         res.end(
           'data: ' +
             JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: '我无法提供此类帮助。' }] } }] } }) +
@@ -186,9 +209,11 @@ test('probe 门卫：首包拒答 → 自动换档重试一次，重试带升档
         );
         return;
       }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const sys = body.request?.systemInstruction?.parts?.[0]?.text || '';
-      sawDelivery = sys.includes('RETRY');
+      secondSys = sys;
+      const contents = body.request?.contents || [];
+      const last = contents[contents.length - 1];
+      tailNudge =
+        last?.role === 'user' && (last.parts || []).some((p) => String(p.text || '').includes('RETRY'));
       res.end(
         'data: ' +
           JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: '```js\\nconsole.log(1)\\n```' }] } }] } }) +
@@ -216,7 +241,9 @@ test('probe 门卫：首包拒答 → 自动换档重试一次，重试带升档
   });
   const text = await res.text();
   assert.equal(calls, 2, '首包拒答后应重试一次');
-  assert.equal(sawDelivery, true, '重试档应带升档指令');
+  assert.equal(tailNudge, true, '重试档应以尾部 user nudge 提交');
+  assert.equal(secondSys, firstSys, '重试不应改写 systemInstruction（缓存前缀稳定）');
+  assert.equal(firstSys.includes('RETRY'), false, 'systemInstruction 不应再拼接 RETRY');
   assert.match(text, /console\.log/);
   await new Promise((r) => server.close(r));
   await new Promise((r) => upstream.close(r));

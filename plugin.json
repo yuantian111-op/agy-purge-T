@@ -8,8 +8,8 @@
     "name": "machine-gun-tt",
     "url": "https://github.com/machine-gun-tt"
   },
-  "homepage": "https://github.com/machine-gun-tt/agy-purge-T",
-  "repository": "https://github.com/machine-gun-tt/agy-purge-T",
+  "homepage": "https://github.com/yuantian111-op/agy-purge-T",
+  "repository": "https://github.com/yuantian111-op/agy-purge-T",
   "suggestedPrompts": [
     "运行 agy-purge status，报告当前破甲层状态",
     "把审批层改成自动放行并说明改了哪些文件",

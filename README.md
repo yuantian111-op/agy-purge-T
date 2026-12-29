@@ -6,11 +6,14 @@
 
 > 用 Google Antigravity 自己的 hooks，站在审批闸门和模型调用的**上游**：不碰 `app.asar`，不改 `language_server.exe`，升级不碎。
 
+> **衍生优化分支（Fork）**：本仓库是 [machine-gun-tt/agy-purge-T](https://github.com/machine-gun-tt/agy-purge-T) **v1.4.6（commit `898c51d`）** 的 MIT 衍生作品。**原作者：machine-gun-tt**；本分支 `optimized` 由 **yuantian111-op** 维护，增加了缓存友好重试、装甲帧保护、Windows 系统代理自动跟随等优化。修改说明与实测数据见 [OPTIMIZATIONS.md](OPTIMIZATIONS.md)；上游 `master` 的后续提交未合并进本分支。
+
 `agy-purge` 是 [dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)（DeepSeek Harness 破甲）在 Antigravity 上的对应实现。dsh-purge 需要打补丁，是因为 DSH 没有对外扩展点；Antigravity 有 `plugin.json` + `hooks.json`，所以这里用原生扩展点拿到**同样的效果**，代价更小。
 
 <p align="left">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=node.js&logoColor=fff">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
+  <img alt="fork" src="https://img.shields.io/badge/fork-optimized%20%C2%B7%20v1.4.6-blueviolet">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
   <img alt="version" src="https://img.shields.io/badge/version-1.4.6-blue">
@@ -41,6 +44,7 @@
 - [排障](#排障)
 - [更新日志](#更新日志)
 - [边界](#边界)
+- [衍生优化（本分支）](#衍生优化本分支)
 - [署名](#署名)
 
 ---
@@ -233,7 +237,7 @@ Hydrogen / Flash 不做「翻译专用」的降级设定：它们能接整个任
 2. 打开 **PowerShell**（不是 cmd），执行：
 
 ```powershell
-git clone https://github.com/machine-gun-tt/agy-purge-T.git
+git clone https://github.com/yuantian111-op/agy-purge-T.git -b optimized
 cd agy-purge-T
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
@@ -247,9 +251,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 ```powershell
 $zip = "$env:TEMP\agy-purge.zip"
-Invoke-WebRequest "https://github.com/machine-gun-tt/agy-purge-T/archive/refs/heads/master.zip" -OutFile $zip -UseBasicParsing
+Invoke-WebRequest "https://github.com/yuantian111-op/agy-purge-T/archive/refs/heads/optimized.zip" -OutFile $zip -UseBasicParsing
 Expand-Archive $zip "$env:TEMP\agy-purge" -Force
-cd "$env:TEMP\agy-purge\agy-purge-T-master"
+cd "$env:TEMP\agy-purge\agy-purge-T-optimized"
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
@@ -258,7 +262,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/machine-gun-tt/agy-purge-T.git
+git clone https://github.com/yuantian111-op/agy-purge-T.git -b optimized
 cd agy-purge-T
 chmod +x install.sh
 ./install.sh
@@ -565,8 +569,20 @@ agy-purge sonar audit               # 从本地日志统计被复审吃掉的字
 
 参考项目各自的许可与署名以原仓库为准；本仓库代码仍以 MIT 发布。
 
+## 衍生优化（本分支）
+
+本分支基于上游 **v1.4.6（commit `898c51d`）**，由 **yuantian111-op** 做了以下优化（均在保留上游许可与署名的前提下修改）：
+
+- **缓存友好重试**：重试提示（`=== RETRY ===` / `=== RECOVERY ===`）改为追加到对话尾部的 `user` 消息，不再重写 `systemInstruction`；重试轮不再轮换 `sessionId` / `trajectory_id`，只抬温度。`rotate-ids` 仅保留在 `shapeBody` 的 `cleanWire` 档。
+- **装甲帧不再被措辞映射破坏**：`REFRAME_PAIRS` 只改写宿主基线文本与 user/model 历史；静态 `HOME_FRAME` / 操作段保持原文，避免 `exploit development`、“逆向 / 注入”等被替换后语义断裂。
+- **Windows 系统代理自动跟随**：`divert serve` 每 15 秒读取一次系统代理（IE 设置），热更新 `HTTP_PROXY` / `HTTPS_PROXY` 并调用 `http.setGlobalProxyFromEnv()`；加速器换端口后无需手动改配置或重启代理。
+- **默认不裁剪历史**：`DIVERT_DEFAULTS.maxHistoryTurns` 由 `24` 改为 `0`，避免按消息条数裁剪导致历史前缀变化、Gemini 隐式缓存整段失效；旧 `divert.json` 中显式写了 `24` 的仍以配置为准。
+- **回归测试**：新增“装甲帧不被 reframe 改写”用例，并把探针重试用例升级为校验“尾部 nudge + `systemInstruction` 逐字节不变”。
+
+完整修改清单、配置建议和实测数据见 [OPTIMIZATIONS.md](OPTIMIZATIONS.md)。
+
 ## 署名
 
 思路与产品形态源自 **[YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)**（MIT）。`agy-purge` 是 Antigravity 侧的独立重写：宿主接口、实现方式、代码全部不同，但「把宿主层与模型层拆开处理」的方法论来自它。二次开发请保留 [NOTICE.md](NOTICE.md) 的署名章节。
 
-MIT © machine-gun-tt
+MIT © machine-gun-tt　·　衍生优化 © 2026 yuantian111-op

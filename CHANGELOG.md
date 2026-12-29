@@ -19,6 +19,24 @@
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
 
+## 衍生优化（基于 v1.4.6，2026-12-27）
+
+> 本分支由 **yuantian111-op** 基于 **machine-gun-tt** 的 [agy-purge-T v1.4.6](https://github.com/machine-gun-tt/agy-purge-T)（MIT，commit `898c51d`）修改；以下是相对上游 v1.4.6 的增量，不改变原版本历史。
+
+**主题：在保留破甲强度的前提下，让 Neon / Hydrogen / Helium 长会话尽量命中 Gemini 隐式缓存，并适配只开系统代理的网络环境。**
+
+### 优化
+- 重试提示改为追加到对话尾部的 user 消息（`tail-nudge`），不再改写 `systemInstruction`；重试轮不轮换 `sessionId` / `trajectory_id`，只抬温度；`rotate-ids` 只保留给 `cleanWire` 档。
+- 装甲帧（HOME_FRAME / 操作段）不再被 `REFRAME_PAIRS` 改写；宿主基线与 user/model 历史仍按原规则映射，保证装甲语义完整。
+- `divert serve` 新增 Windows 系统代理自动跟随：每 15 秒读取 IE 代理设置并热更新 `HTTP_PROXY` / `HTTPS_PROXY` 与 Node 全局代理，加速器换端口无需手动同步。
+- `DIVERT_DEFAULTS.maxHistoryTurns` 默认值由 `24` 调整为 `0`（不裁剪历史），避免按消息条数反复裁剪导致前缀缓存失效。
+- 运行配置建议：`prompt.strategy = "turn"`（每轮注入）、`sessionStart` / `refreshOnCompaction` 开启、`divert.json` 的 `maxHistoryTurns = 0`（本分支已作为默认）。
+
+### 测试与验证
+- `node --test`：完整测试套件 104/104 通过、`test/divert.test.mjs` 13/13 通过（含新增“装甲帧不被 reframe”断言，以及“重试走尾部 nudge、systemInstruction 不变”断言）。
+- 真机长会话监测（Windows / Antigravity v1.4.6 环境，三个窗口累计 346 次生成请求）：加权缓存命中率分别 92.0%、95.4%、97.0%，累计约 94.7%；`trim-history` 计数为 0。详细数据见 [OPTIMIZATIONS.md](OPTIMIZATIONS.md)。
+
+
 ## v1.4.6（2026-12-22）
 
 **主题：修「只装插件后 hook 有输出但所有模型都不破甲」——install 自动落地宿主层 + hook 层自带破甲底座。**
